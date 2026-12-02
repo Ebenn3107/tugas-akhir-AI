@@ -108,3 +108,21 @@ def average_rating():
         )
     )
     return hasil[0]["rata"] if hasil else None
+
+
+# ---------- Log keputusan sistem cerdas sensor ----------
+def insert_sensor_decision(skenario, inputs, prediksi_ml, skor_fuzzy, keputusan_vent, keputusan_cahaya):
+    doc = {
+        "skenario": skenario,
+        "inputs": inputs,
+        "prediksi_ml": prediksi_ml,
+        "skor_fuzzy": float(skor_fuzzy),
+        "keputusan_ventilasi": keputusan_vent,
+        "keputusan_cahaya": keputusan_cahaya,
+        "created_at": datetime.now(timezone.utc),
+    }
+    return get_db()["sensor_decisions"].insert_one(doc).inserted_id
+
+
+def load_sensor_decisions(limit=30):
+    return list(get_db()["sensor_decisions"].find().sort("created_at", -1).limit(limit))

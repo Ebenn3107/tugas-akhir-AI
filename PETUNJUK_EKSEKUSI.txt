@@ -1,0 +1,26 @@
+PETUNJUK EKSEKUSI & KEBUTUHAN PUSTAKA
+TAS BD002 - ARTIFICIAL INTELLIGENCE
+Nama: Eben Haezer | NIM: 672023109
+
+1. KEBUTUHAN PUSTAKA (Python 3.10+)
+   Instal dependensi utama dari requirements.txt:
+   pip install -r requirements.txt
+   (Untuk menjalankan notebook eksperimen & visualisasi tambahan:
+   pip install matplotlib seaborn jupyter nbconvert)
+
+2. MENJALANKAN NOTEBOOK EKSPERIMEN (Tugas 1 & 2)
+   Buka dan jalankan ulang file:
+   notebooks/TAS_AI_Eksplorasi_dan_Eksperimen.ipynb
+   Pastikan dataset berada pada:
+   data/sensor_4_lingkungan.csv
+   dan modul AI berada pada:
+   sensor_ai.py
+
+3. MENJALANKAN PROTOTIPE APLIKASI STREAMLIT (Tugas 3 & 4)
+   Dari folder utama proyek, jalankan:
+   streamlit run app.py
+   Lalu pilih halaman "Sistem Cerdas Sensor" (pages/5_Sistem_Cerdas_Sensor.py)
+   pada menu sidebar sebelah kiri.
+   (Catatan: Koneksi MongoDB Atlas bersifat opsional untuk pencatatan log
+   keputusan; sistem tetap berjalan penuh menggunakan dataset lokal apabila
+   secrets MongoDB tidak dikonfigurasi.)
