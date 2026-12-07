@@ -5,7 +5,38 @@ import streamlit as st
 
 import db
 
-DEFAULT_MODEL = "llama-3.3-70b-versatile"
+PREFERRED_MODELS = [
+    "llama-3.3-70b-versatile",
+    "llama-3.1-8b-instant",
+    "meta-llama/llama-4-scout-17b-16e-instruct",
+    "openai/gpt-oss-20b",
+    "qwen/qwen3-32b",
+    "gemma2-9b-it",
+]
+
+_EXCLUDED_KEYWORDS = ("whisper", "guard", "tts", "playai", "orpheus", "embed", "rerank", "safeguard")
+
+
+def _resolve_model(client):
+    """Pilih model chat yang aktif dan tersedia pada akun Groq."""
+    cached = st.session_state.get("groq_resolved_model")
+    if cached:
+        return cached
+    try:
+        available = [
+            m.id for m in client.models.list().data
+            if not any(k in m.id.lower() for k in _EXCLUDED_KEYWORDS)
+        ]
+        for pref in PREFERRED_MODELS:
+            if pref in available:
+                st.session_state["groq_resolved_model"] = pref
+                return pref
+        if available:
+            st.session_state["groq_resolved_model"] = available[0]
+            return available[0]
+    except Exception:
+        pass
+    return "llama-3.1-8b-instant"
 
 SYSTEM_PROMPT = (
     "Kamu adalah asisten pengajar Sains Data & Artificial Intelligence. "
@@ -31,11 +62,12 @@ def ask_groq(messages, summary_text=""):
             "API key Groq belum diatur di `st.secrets['groq']['api_key']`."
         )
     client = Groq(api_key=api_key)
+    model_id = _resolve_model(client)
     sys_content = SYSTEM_PROMPT
     if summary_text:
         sys_content += f"\n\nKonteks eksperimen aktif:\n{summary_text}"
     resp = client.chat.completions.create(
-        model=DEFAULT_MODEL,
+        model=model_id,
         messages=[{"role": "system", "content": sys_content}] + messages,
         temperature=0.4,
         max_tokens=700,
