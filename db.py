@@ -77,6 +77,24 @@ def delete_upload(id_str):
     return get_db()["uploads"].delete_one({"_id": ObjectId(id_str)}).deleted_count
 
 
+def update_upload(id_str, features, target):
+    """Perbarui fitur dan target satu record upload berdasarkan _id."""
+    return (
+        get_db()["uploads"]
+        .update_one(
+            {"_id": ObjectId(id_str)},
+            {
+                "$set": {
+                    "features": features,
+                    "target": target,
+                    "updated_at": datetime.now(timezone.utc),
+                }
+            },
+        )
+        .modified_count
+    )
+
+
 def count_uploads(dataset=None):
     query = {"dataset": dataset} if dataset else {}
     return get_db()["uploads"].count_documents(query)
@@ -126,3 +144,37 @@ def insert_sensor_decision(skenario, inputs, prediksi_ml, skor_fuzzy, keputusan_
 
 def load_sensor_decisions(limit=30):
     return list(get_db()["sensor_decisions"].find().sort("created_at", -1).limit(limit))
+
+
+# ---------- Riwayat eksperimen ML ----------
+def insert_experiment(jenis, dataset, model_name, params, metrics, source="playground"):
+    doc = {
+        "jenis": jenis,
+        "dataset": dataset,
+        "model": model_name,
+        "params": params,
+        "metrics": metrics,
+        "source": source,
+        "created_at": datetime.now(timezone.utc),
+    }
+    return get_db()["experiments"].insert_one(doc).inserted_id
+
+
+def load_experiments(limit=30):
+    return list(get_db()["experiments"].find().sort("created_at", -1).limit(limit))
+
+
+# ---------- Riwayat chat Groq LLM ----------
+def insert_chat_message(context_key, role, content):
+    doc = {
+        "context": context_key,
+        "role": role,
+        "content": content,
+        "created_at": datetime.now(timezone.utc),
+    }
+    return get_db()["chat_history"].insert_one(doc).inserted_id
+
+
+def load_chat_history(context_key=None, limit=30):
+    query = {"context": context_key} if context_key else {}
+    return list(get_db()["chat_history"].find(query).sort("created_at", 1).limit(limit))

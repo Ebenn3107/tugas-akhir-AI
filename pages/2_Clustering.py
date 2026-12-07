@@ -2,22 +2,30 @@ import numpy as np
 import pandas as pd
 import plotly.express as px
 import streamlit as st
-from sklearn.cluster import KMeans
+from sklearn.cluster import AgglomerativeClustering, DBSCAN, KMeans
 from sklearn.decomposition import PCA
 from sklearn.metrics import adjusted_rand_score, silhouette_score
 from sklearn.preprocessing import StandardScaler
 
+import db
+import groq_helper
 from models import load_dataset
 
 st.set_page_config(page_title="Clustering", layout="wide")
-st.title("Clustering — K-Means")
-st.caption("Kelompokkan data tanpa label. Pilih dataset dan jumlah cluster di sidebar.")
+st.title("Clustering — K-Means, Agglomerative & DBSCAN")
+st.caption("Kelompokkan data tanpa label. Bandingkan metode klasterisasi, kurva elbow, dan profil klaster.")
 
 PILIHAN = ["Iris", "Wine", "Wine Quality (UCI)", "Diabetes"]
 
 with st.sidebar:
     dataset = st.selectbox("Dataset", PILIHAN)
-    k = st.slider("Jumlah cluster (k)", 2, 10, 3)
+    metode = st.selectbox("Metode Klasterisasi", ["K-Means", "Agglomerative Clustering", "DBSCAN"])
+    if metode == "DBSCAN":
+        eps = st.slider("Epsilon (eps)", 0.2, 3.0, 0.8, 0.1)
+        min_samples = st.slider("Min samples", 2, 20, 5)
+        k = 3
+    else:
+        k = st.slider("Jumlah cluster (k)", 2, 10, 3)
     random_state = int(st.number_input("Random state", 0, 10_000, 42, step=1))
     standardisasi = st.checkbox("Standardisasi fitur", value=True)
     st.caption("K-Means memakai n_init=10 dan inisialisasi k-means++.")
@@ -68,17 +76,27 @@ if len(X) < k:
     st.stop()
 
 Xs = StandardScaler().fit_transform(X) if standardisasi else X.to_numpy()
-km = KMeans(n_clusters=k, n_init=10, random_state=random_state).fit(Xs)
-labels = km.labels_
+km_ref = None
+if metode == "K-Means":
+    km_ref = KMeans(n_clusters=k, n_init=10, random_state=random_state).fit(Xs)
+    labels = km_ref.labels_
+elif metode == "Agglomerative Clustering":
+    labels = AgglomerativeClustering(n_clusters=k).fit_predict(Xs)
+else:
+    labels = DBSCAN(eps=eps, min_samples=min_samples).fit_predict(Xs)
+
 sil = skor_silhouette(Xs, labels, random_state)
+n_clusters_found = len(set(labels) - {-1})
 
 c1, c2, c3 = st.columns(3)
 c1.metric("Jumlah data", f"{len(X):,}")
 c2.metric("Silhouette", "-" if np.isnan(sil) else f"{sil:.4f}")
 if target_names is not None and y is not None:
     c3.metric("ARI vs label asli", f"{adjusted_rand_score(y, labels):.4f}")
+elif km_ref is not None:
+    c3.metric("Inertia", f"{km_ref.inertia_:,.2f}")
 else:
-    c3.metric("Inertia", f"{km.inertia_:,.2f}")
+    c3.metric("Jumlah Klaster Terbentuk", f"{n_clusters_found}")
 
 with st.spinner("Menghitung kurva elbow dan silhouette..."):
     df_kurva = kurva_k(dataset, standardisasi, random_state)
@@ -99,17 +117,18 @@ koord = pca.fit_transform(Xs)
 df_pca = pd.DataFrame({
     "PC1": koord[:, 0],
     "PC2": koord[:, 1],
-    "Cluster": [f"Cluster {v}" for v in labels],
+    "Cluster": ["Noise (-1)" if v == -1 else f"Cluster {v}" for v in labels],
 })
 fig = px.scatter(
     df_pca, x="PC1", y="PC2", color="Cluster", opacity=0.7,
-    title=f"Sebaran cluster (PCA 2D) — total variansi {pca.explained_variance_ratio_.sum():.1%}",
+    title=f"Sebaran cluster {metode} (PCA 2D) — total variansi {pca.explained_variance_ratio_.sum():.1%}",
 )
-pusat = pca.transform(km.cluster_centers_)
-fig.add_scatter(
-    x=pusat[:, 0], y=pusat[:, 1], mode="markers", name="Pusat cluster",
-    marker=dict(symbol="x", size=14, color="black", line=dict(width=2)),
-)
+if km_ref is not None:
+    pusat = pca.transform(km_ref.cluster_centers_)
+    fig.add_scatter(
+        x=pusat[:, 0], y=pusat[:, 1], mode="markers", name="Pusat cluster",
+        marker=dict(symbol="x", size=14, color="black", line=dict(width=2)),
+    )
 st.plotly_chart(fig, width="stretch")
 
 # ---------- Profil tiap cluster ----------
@@ -122,3 +141,23 @@ st.dataframe(profil, width="stretch")
 st.caption(
     "Nilai pada tabel adalah rata-rata fitur asli per cluster (bukan hasil standardisasi)."
 )
+
+# Simpan ringkasan klasterisasi ke MongoDB & Groq
+try:
+    if db.ping():
+        db.insert_experiment(
+            "Klasterisasi", dataset, metode,
+            {"k": k if metode != "DBSCAN" else None, "standardisasi": standardisasi},
+            {"Silhouette": None if np.isnan(sil) else round(float(sil), 4), "n_clusters": int(n_clusters_found)},
+            source="clustering",
+        )
+except Exception:
+    pass
+
+groq_summary = (
+    f"Jenis: Klasterisasi ({metode})\n"
+    f"Dataset: {dataset} ({len(X)} baris)\n"
+    f"Jumlah Klaster: {n_clusters_found}\n"
+    f"Silhouette Score: {sil if np.isnan(sil) else round(float(sil), 4)}"
+)
+groq_helper.render_groq_discussion(f"cluster_{dataset}_{metode}", groq_summary)
